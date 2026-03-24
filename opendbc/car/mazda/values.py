@@ -73,6 +73,11 @@ class CAR(Platforms):
     [MazdaCarDocs("Mazda CX-5 2022-25")],
     MAZDA_CX5.specs,
   )
+  MAZDA_2_DJ_MT = MazdaPlatformConfig(
+    [MazdaCarDocs("Mazda 2 DJ MT")],
+    MazdaCarSpecs(mass=1050, wheelbase=2.57, steerRatio=14.8),
+    dbc_dict={Bus.pt: 'mazda_2_dj_mt'},
+  )
 
 
 class LKAS_LIMITS:

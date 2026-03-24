@@ -10,7 +10,7 @@ from opendbc.car.common.basedir import BASEDIR
 try:
   from cereal import car
 except ImportError:
-  capnp.remove_import_hook()
+  # capnp.remove_import_hook()
   car = capnp.load(os.path.join(BASEDIR, "car.capnp"))
 
 CarState = car.CarState
@@ -170,3 +170,4 @@ class CarControlSP:
 @auto_dataclass
 class CarStateSP:
   speedLimit: float = auto_field()
+  currentGear: int = auto_field()  # Current gear number for MT vehicles (1-6, 0=unknown)

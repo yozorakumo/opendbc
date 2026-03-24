@@ -40,8 +40,26 @@ class CarState(CarStateBase):
     speed_kph = cp.vl["ENGINE_DATA"]["SPEED"]
     ret.standstill = speed_kph <= .1
 
-    can_gear = int(cp.vl["GEAR"]["GEAR"])
-    ret.gearShifter = self.parse_gear_shifter(self.shifter_values.get(can_gear, None))
+    if self.CP.transmissionType == structs.CarParams.TransmissionType.manual:
+      # Native signals identified via CAN analysis
+      # 0x9E Byte 0 Bit 5 is a redundant clutch signal (100% correlation)
+      ret.clutchPressed = cp.vl["MT_CLUTCH"]["CLUTCH_PRESSED"] == 1
+      
+      # 0x165 Byte 0 (bits 3:0) provides clean gear/N/R status
+      # 0: Neutral, 1-6: 1st-6th, 7: 6th (cruise), 15: Reverse
+      gear_raw = int(cp.vl["MT_CLUTCH"]["GEAR_RAW"])
+      if gear_raw == 15:
+        ret.gearShifter = structs.CarState.GearShifter.reverse
+        ret_sp.currentGear = 0
+      elif gear_raw == 0:
+        ret.gearShifter = structs.CarState.GearShifter.neutral
+        ret_sp.currentGear = 0
+      else:
+        ret.gearShifter = structs.CarState.GearShifter.drive
+        ret_sp.currentGear = 6 if gear_raw == 7 else gear_raw
+    else:
+      can_gear = int(cp.vl["GEAR"]["GEAR"])
+      ret.gearShifter = self.parse_gear_shifter(self.shifter_values.get(can_gear, None))
 
     ret.genericToggle = bool(cp.vl["BLINK_INFO"]["HIGH_BEAMS"])
     ret.leftBlindspot = cp.vl["BSM"]["LEFT_BS_STATUS"] != 0
@@ -130,7 +148,29 @@ class CarState(CarStateBase):
 
   @staticmethod
   def get_can_parsers(CP, CP_SP):
+    messages = [
+      ("MT_CLUTCH", 100),
+      ("ENGINE_DATA", 100),
+      ("WHEEL_SPEEDS", 50),
+      ("PEDALS", 50),
+      ("STEER", 100),
+      ("STEER_TORQUE", 100),
+      ("STEER_RATE", 100),
+      ("BLINK_INFO", 10),
+      ("BSM", 10),
+      ("BRAKE", 50),
+      ("SEATBELT", 10),
+      ("DOORS", 10),
+      ("CRZ_CTRL", 50),
+      ("CRZ_EVENTS", 10),
+      ("CRZ_BTNS", 10),
+    ]
+    if CP.transmissionType != structs.CarParams.TransmissionType.manual:
+      messages.append(("GEAR", 20))
+    else:
+      messages.append(("ID_9E", 20))
+
     return {
-      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], [], 0),
-      Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], 2),
+      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], messages, 0),
+      Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [("CAM_LKAS", 10), ("CAM_LANEINFO", 2)], 2),
     }
